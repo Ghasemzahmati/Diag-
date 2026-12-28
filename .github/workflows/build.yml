@@ -1,81 +1,76 @@
 name: Build Rasa Automotive Diagnostic APK
-
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, release/cafebazaar-prep ]
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Java JDK
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
-          distribution: 'zulu'
+          distribution: zulu
           java-version: '17'
-
-      - name: Setup Flutter Framework
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.19.6'
-          channel: 'stable'
-
-      - name: Build Rasa Project & Generate APK
+          channel: stable
+          cache: true
+      - name: Prepare Android project
         run: |
           flutter config --no-analytics
-          flutter create --org com.rasa.diag --project-name rasa_app --no-pub app_build
-          
-          # کپی سورس کد اصلی
+          flutter create --org com.rasa.diag --project-name rasa_app --platforms android app_build
           cp lib/main.dart app_build/lib/main.dart
-          
           cd app_build
-          flutter pub add flutter_bluetooth_serial permission_handler cupertino_icons web_socket_channel device_info_plus shared_preferences http
-          
-          # تنظیم منیفست با نام تجاری Rasa
-          cat << 'EOF' > android/app/src/main/AndroidManifest.xml
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-              package="com.rasa.diag.rasa_app">
-              <uses-permission android:name="android.permission.INTERNET" />
-              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-              <uses-permission android:name="android.permission.BLUETOOTH" />
-              <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
-              <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
-              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-              <application
-                  android:label="Rasa"
-                  android:name="${applicationName}"
-                  android:icon="@mipmap/ic_launcher">
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true"
-                      android:launchMode="singleTop"
-                      android:theme="@style/LaunchTheme"
-                      android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
-                      android:hardwareAccelerated="true"
-                      android:windowSoftInputMode="adjustResize">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN"/>
-                          <category android:name="android.intent.category.LAUNCHER"/>
-                      </intent-filter>
-                  </activity>
-                  <meta-data
-                      android:name="flutterEmbedding"
-                      android:value="2" />
-              </application>
+          flutter pub add flutter_bluetooth_serial permission_handler cupertino_icons web_socket_channel device_info_plus shared_preferences http flutter_poolakey:^2.2.0+1.0.0
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("android/settings.gradle")
+          s=p.read_text()
+          if "https://jitpack.io" not in s:
+              s=s.replace("repositories {", "repositories {\n        maven { url 'https://jitpack.io' }", 1)
+          p.write_text(s)
+          PY
+          cat <<'EOF' > android/app/src/main/AndroidManifest.xml
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+            <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+            <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+            <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+            <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+            <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+            <application android:label="RASA DIAG Professional" android:name="${applicationName}" android:icon="@mipmap/ic_launcher">
+              <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:theme="@style/LaunchTheme" android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" android:hardwareAccelerated="true" android:windowSoftInputMode="adjustResize">
+                <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/NormalTheme"/>
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+              <meta-data android:name="flutterEmbedding" android:value="2"/>
+            </application>
           </manifest>
           EOF
-          
-          flutter build apk --release
-
-      - name: Upload Finished APK
-        uses: actions/upload-artifact@v4
+      - name: Analyze and build
+        env:
+          BAZAAR_RSA_KEY: ${{ secrets.BAZAAR_RSA_KEY }}
+          BAZAAR_LIFETIME_SKU: ${{ vars.BAZAAR_LIFETIME_SKU }}
+          BAZAAR_ANNUAL_SKU: ${{ vars.BAZAAR_ANNUAL_SKU }}
+        run: |
+          cd app_build
+          flutter pub get
+          flutter analyze --no-pub
+          if [ -z "$BAZAAR_RSA_KEY" ]; then
+            echo "Missing Actions secret BAZAAR_RSA_KEY (public RSA billing key from Bazaar publisher panel)." >&2
+            exit 1
+          fi
+          flutter build apk --release \
+            --dart-define=BAZAAR_RSA_KEY="$BAZAAR_RSA_KEY" \
+            --dart-define=BAZAAR_LIFETIME_SKU="${BAZAAR_LIFETIME_SKU:-rasa_diag_pro_lifetime}" \
+            --dart-define=BAZAAR_ANNUAL_SKU="${BAZAAR_ANNUAL_SKU:-rasa_diag_pro_365d}"
+      - uses: actions/upload-artifact@v4
         with:
-          name: Rasa-Diag-Pro-APK
+          name: RASA-DIAG-CafeBazaar-APK
           path: app_build/build/app/outputs/flutter-apk/app-release.apk
-          
+          if-no-files-found: error
+          retention-days: 14
