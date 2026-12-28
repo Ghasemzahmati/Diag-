@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_poolakey/flutter_poolakey.dart';
 
 class _RasaCustomization {
   final String workshopName;
@@ -50,107 +51,99 @@ class RasaApp extends StatelessWidget {
       );
 }
 
+const String _bazaarRsaKey = String.fromEnvironment('BAZAAR_RSA_KEY');
+const String _bazaarLifetimeSku = String.fromEnvironment('BAZAAR_LIFETIME_SKU', defaultValue: 'rasa_diag_pro_lifetime');
+const String _bazaarAnnualSku = String.fromEnvironment('BAZAAR_ANNUAL_SKU', defaultValue: 'rasa_diag_pro_365d');
+const Duration _annualLicenseDuration = Duration(days: 365);
+
 class RasaLicenseGatekeeper extends StatefulWidget {
-  const RasaLicenseGatekeeper({super.key});
-  @override
-  State<RasaLicenseGatekeeper> createState() => _RasaLicenseGatekeeperState();
+ const RasaLicenseGatekeeper({super.key});
+ @override State<RasaLicenseGatekeeper> createState()=>_RasaLicenseGatekeeperState();
 }
-
 class _RasaLicenseGatekeeperState extends State<RasaLicenseGatekeeper> {
-  String _deviceId = 'در حال استخراج...';
-  bool _checking = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _checkLicense();
-  }
-
-  Future<void> _checkLicense() async {
-    try {
-      final info = DeviceInfoPlugin();
-      String raw;
-      if (Platform.isAndroid) {
-        final a = await info.androidInfo;
-        raw = '${a.manufacturer}-${a.model}-${a.id}'.toUpperCase();
-      } else {
-        raw = 'RASA-${DateTime.now().millisecondsSinceEpoch}';
-      }
-      _deviceId = 'RASA-${raw.hashCode.abs().toRadixString(16).toUpperCase()}';
-      final p = await SharedPreferences.getInstance();
-      final local = p.getBool('license_${_deviceId.replaceAll('-', '_')}') ?? false;
-      if (!mounted) return;
-      setState(() => _checking = false);
-      if (local) {
-        _openApp();
-      } else {
-        await _showActivation();
-      }
-    } catch (_) {
-      if (mounted) setState(() => _checking = false);
-      await _showActivation();
-    }
-  }
-
-  Future<void> _showActivation() async {
-    final c = TextEditingController();
-    if (!mounted) return;
-    await showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        title: const Text('فعال‌سازی RASA DIAG'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('شناسه دستگاه:'),
-          const SizedBox(height: 8),
-          SelectableText(_deviceId, style: const TextStyle(color: Color(0xFF00F0FF))),
-          const SizedBox(height: 16),
-          TextField(
-            controller: c,
-            decoration: const InputDecoration(labelText: 'کلید فعال‌سازی'),
-          ),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('بعداً')),
-          FilledButton(
-            onPressed: () async {
-              if (c.text.trim().length < 8) return;
-              final p = await SharedPreferences.getInstance();
-              await p.setBool('license_${_deviceId.replaceAll('-', '_')}', true);
-              if (mounted) {
-                Navigator.pop(context);
-                _openApp();
-              }
-            },
-            child: const Text('فعال‌سازی'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _openApp() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const RasaDashboardScreen()),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: _checking
-              ? const CircularProgressIndicator()
-              : Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.car_repair_rounded, size: 72, color: Color(0xFF00F0FF)),
-                  const SizedBox(height: 16),
-                  const Text('RASA DIAG PROFESSIONAL', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 8),
-                  Text(_deviceId, style: const TextStyle(color: Colors.white54)),
-                ]),
-        ),
-      );
+ bool _checking=true,_connected=false,_busy=false,_lifetime=false;
+ DateTime? _expiry;
+ String _status='در حال بررسی مجوز...';
+ String _deviceId='RASA';
+ @override void initState(){super.initState();_connect();}
+ Future<void> _connect() async {
+  try {
+   final info=await DeviceInfoPlugin().androidInfo;
+   _deviceId='RASA-'+info.id;
+   if(_bazaarRsaKey.trim().isEmpty){if(mounted)setState((){_checking=false;_status='کلید عمومی پرداخت بازار تنظیم نشده است.';});return;}
+   await FlutterPoolakey.connect(_bazaarRsaKey.trim(),
+    onSucceed:(){_connected=true;_restore();},
+    onFailed:(){if(mounted)setState((){_checking=false;_status='اتصال به بازار برقرار نشد. بازار را نصب یا به‌روز کنید.';});},
+    onDisconnected:(){_connected=false;if(mounted)setState((){_checking=false;_status='ارتباط با بازار قطع شد.';});});
+  }catch(e){if(mounted)setState((){_checking=false;_status='خطای اتصال بازار: '+e.toString();});}
+ }
+ Future<void> _restore() async {
+  try{
+   final list=await FlutterPoolakey.getAllPurchasedProducts();
+   final prefs=await SharedPreferences.getInstance();
+   final life=list.where((p)=>p.productId==_bazaarLifetimeSku&&p.purchaseState==PurchaseState.PURCHASED).toList();
+   if(life.isNotEmpty){await prefs.setBool('rasa_license_lifetime',true);if(!mounted)return;setState((){_lifetime=true;_checking=false;_status='مجوز دائمی فعال است.';});_open();return;}
+   final years=list.where((p)=>p.productId==_bazaarAnnualSku&&p.purchaseState==PurchaseState.PURCHASED).toList()..sort((a,b)=>b.purchaseTime.compareTo(a.purchaseTime));
+   if(years.isNotEmpty){
+    final bought=DateTime.fromMillisecondsSinceEpoch(years.first.purchaseTime,isUtc:true);
+    final expires=bought.add(_annualLicenseDuration),now=DateTime.now().toUtc();
+    final last=prefs.getInt('rasa_license_last_seen_utc_ms')??0;
+    if(now.isBefore(bought.subtract(const Duration(minutes:5)))||(last>0&&now.millisecondsSinceEpoch<last-300000)){if(mounted)setState((){_checking=false;_status='تغییر غیرعادی ساعت دستگاه شناسایی شد؛ ساعت خودکار را فعال کنید.';});return;}
+    await prefs.setInt('rasa_license_last_seen_utc_ms',now.millisecondsSinceEpoch);
+    if(now.isBefore(expires)){await prefs.setInt('rasa_annual_expiry_utc_ms',expires.millisecondsSinceEpoch);if(!mounted)return;setState((){_expiry=expires.toLocal();_checking=false;_status='مجوز یک‌ساله فعال است.';});_open();return;}
+    await FlutterPoolakey.consume(years.first.purchaseToken);
+    await prefs.remove('rasa_annual_expiry_utc_ms');
+   }
+   await prefs.remove('rasa_license_lifetime');
+   if(mounted)setState((){_checking=false;_status='برای استفاده از امکانات حرفه‌ای، مجوز تهیه کنید.';});
+  }catch(e){if(mounted)setState((){_checking=false;_status='بازیابی خرید ناموفق بود: '+e.toString();});}
+ }
+ Future<void> _buy(String sku,bool lifetime) async {
+  if(!_connected||_busy)return;setState(()=>_busy=true);
+  try{
+   final p=await FlutterPoolakey.purchase(sku,payload:lifetime?'RASA-DIAG-LIFETIME':'RASA-DIAG-365D');
+   if(p.purchaseState!=PurchaseState.PURCHASED||p.productId!=sku)throw StateError('خرید توسط بازار تأیید نشد.');
+   final prefs=await SharedPreferences.getInstance();
+   if(lifetime){await prefs.setBool('rasa_license_lifetime',true);if(mounted)setState(()=>_lifetime=true);}
+   else{
+    final bought=DateTime.fromMillisecondsSinceEpoch(p.purchaseTime,isUtc:true);
+    final expires=bought.add(_annualLicenseDuration);
+    await prefs.setInt('rasa_annual_expiry_utc_ms',expires.millisecondsSinceEpoch);
+    await prefs.setInt('rasa_license_last_seen_utc_ms',DateTime.now().toUtc().millisecondsSinceEpoch);
+    if(mounted)setState(()=>_expiry=expires.toLocal());
+   }
+   _open();
+  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('خرید تکمیل نشد: '+e.toString())));}
+  finally{if(mounted)setState(()=>_busy=false);}
+ }
+ String _jalali(DateTime d){
+  final gy=d.year,gm=d.month,gd=d.day;const gdm=[0,31,59,90,120,151,181,212,243,273,304,334];
+  final gy2=gm>2?gy+1:gy;var days=355666+365*gy+((gy2+3)~/4)-((gy2+99)~/100)+((gy2+399)~/400)+gd+gdm[gm-1];
+  var jy=-1595+33*(days~/12053);days%=12053;jy+=4*(days~/1461);days%=1461;
+  if(days>365){jy+=(days-1)~/365;days=(days-1)%365;}
+  final jm=days<186?1+days~/31:7+(days-186)~/30;final jd=days<186?1+days%31:1+(days-186)%30;
+  final raw=jy.toString()+'/'+jm.toString().padLeft(2,'0')+'/'+jd.toString().padLeft(2,'0');
+  const fa='۰۱۲۳۴۵۶۷۸۹';return raw.replaceAllMapped(RegExp(r'[0-9]'),(m)=>fa[int.parse(m[0]!)]);
+ }
+ void _open(){if(mounted)Navigator.of(context).pushReplacement(MaterialPageRoute(builder:(_)=>const RasaDashboardScreen()));}
+ @override void dispose(){if(_connected)FlutterPoolakey.disconnect();super.dispose();}
+ @override Widget build(BuildContext context)=>Scaffold(body:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:420),child:Column(mainAxisSize:MainAxisSize.min,children:[
+  const Icon(Icons.car_repair_rounded,size:72,color:Color(0xFF00F0FF)),const SizedBox(height:16),
+  const Text('RASA DIAG PROFESSIONAL',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),const SizedBox(height:14),
+  if(_checking)const CircularProgressIndicator(),Text(_status,textAlign:TextAlign.center),
+  if(_expiry!=null)Text('تاریخ انقضا: '+_jalali(_expiry!),style:const TextStyle(color:Color(0xFFFFD54F))),
+  if(_expiry!=null&&_expiry!.difference(DateTime.now()).inDays<=30)const Text('کمتر از ۳۰ روز تا پایان اعتبار باقی مانده است.',style:TextStyle(color:Colors.orangeAccent)),
+  if(!_checking&&_connected&&!_lifetime&&_expiry==null)...[
+   const SizedBox(height:18),
+   SizedBox(width:double.infinity,child:FilledButton(onPressed:_busy?null:()=>_buy(_bazaarLifetimeSku,true),child:Text(_busy?'در حال پردازش':'خرید مجوز دائمی'))),
+   const SizedBox(height:8),
+   SizedBox(width:double.infinity,child:OutlinedButton(onPressed:_busy?null:()=>_buy(_bazaarAnnualSku,false),child:const Text('خرید مجوز یک‌ساله (۳۶۵ روز)'))),
+  ],
+  if(!_checking&&!_connected&&_bazaarRsaKey.isNotEmpty)TextButton(onPressed:_connect,child:const Text('تلاش مجدد')),
+  if(!_checking&&_bazaarRsaKey.isEmpty)const Text('کلید عمومی پرداخت بازار باید در تنظیمات نسخه انتشار قرار گیرد.',textAlign:TextAlign.center,style:TextStyle(color:Colors.orangeAccent)),
+  const SizedBox(height:12),Text('شناسه دستگاه: '+_deviceId,style:const TextStyle(fontSize:10,color:Colors.white38)),
+ ])))));
 }
-
 class ProtocolCandidate {
   final String code;
   final String command;
