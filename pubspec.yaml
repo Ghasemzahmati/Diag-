@@ -14,6 +14,7 @@ dependencies:
   web_socket_channel: ^2.4.5
   device_info_plus: ^10.1.0
   shared_preferences: ^2.2.3
+  flutter_poolakey: ^2.2.0+1.0.0
   http: ^1.2.1
   cupertino_icons: ^1.0.8
 
