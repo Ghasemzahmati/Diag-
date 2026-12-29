@@ -26,11 +26,32 @@ jobs:
           flutter pub add flutter_bluetooth_serial permission_handler cupertino_icons web_socket_channel device_info_plus shared_preferences http flutter_poolakey:^2.2.0+1.0.0
           python3 - <<'PY'
           from pathlib import Path
-          p=Path("android/settings.gradle")
-          s=p.read_text()
-          if "https://jitpack.io" not in s:
-            s=s.replace("repositories {", "repositories {\n        maven { url 'https://jitpack.io' }\n        maven { url 'https://maven.scijava.org/content/repositories/public' }", 2)
-          p.write_text(s)
+          # Keep plugin resolution repositories in settings.gradle.
+          settings = Path("android/settings.gradle")
+          settings_text = settings.read_text()
+          if "https://jitpack.io" not in settings_text:
+            settings_text = settings_text.replace(
+                "repositories {",
+                "repositories {\n        maven { url 'https://jitpack.io' }",
+                1
+            )
+          settings.write_text(settings_text)
+
+          # Poolakey is a project dependency, so its Maven repositories must
+          # be available to Android project configurations via allprojects.
+          build = Path("android/build.gradle")
+          build_text = build.read_text()
+          marker = "allprojects {\n    repositories {"
+          additions = (
+              marker
+              + "\n        maven { url 'https://jitpack.io' }"
+              + "\n        maven { url 'https://maven.scijava.org/content/repositories/public' }"
+          )
+          if marker in build_text:
+            build_text = build_text.replace(marker, additions, 1)
+          elif "maven.scijava.org/content/repositories/public" not in build_text:
+            raise SystemExit("Could not locate allprojects.repositories in android/build.gradle")
+          build.write_text(build_text)
           PY
           cat <<'EOF' > android/app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
