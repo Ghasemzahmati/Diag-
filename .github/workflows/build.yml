@@ -22,6 +22,17 @@ jobs:
           flutter config --no-analytics
           flutter create --org com.rasa.diag --project-name rasa_app --platforms android app_build
           cp lib/main.dart app_build/lib/main.dart
+          # Bazaar requires targetSdkVersion 34 or higher.
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle = Path("app_build/android/app/build.gradle")
+          source = gradle.read_text()
+          source = source.replace("targetSdkVersion flutter.targetSdkVersion", "targetSdkVersion 34")
+          source = source.replace("targetSdkVersion 33", "targetSdkVersion 34")
+          if "targetSdkVersion 34" not in source:
+            raise SystemExit("Could not set Android targetSdkVersion to 34")
+          gradle.write_text(source)
+          PY
           cd app_build
           flutter pub add flutter_bluetooth_serial permission_handler cupertino_icons web_socket_channel device_info_plus shared_preferences http flutter_poolakey:^2.2.0+1.0.0
           python3 - <<'PY'
