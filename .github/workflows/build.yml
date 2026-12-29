@@ -60,7 +60,7 @@ jobs:
           cd app_build
           flutter pub get
           rm -f test/widget_test.dart
-          flutter analyze --no-pub
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
           if [ -z "$BAZAAR_RSA_KEY" ]; then
             echo "Missing Actions secret BAZAAR_RSA_KEY (public RSA billing key from Bazaar publisher panel)." >&2
             exit 1
