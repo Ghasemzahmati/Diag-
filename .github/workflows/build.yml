@@ -90,19 +90,18 @@ jobs:
           # be available to Android project configurations via allprojects.
           build = Path("android/build.gradle")
           build_text = build.read_text()
-          marker = """allprojects {
-                  repositories {"""
-          additions = (
-              marker
-              + """
-                  maven { url 'https://jitpack.io' }"""
-              + """
-                  maven { url 'https://maven.scijava.org/content/repositories/public' }"""
-          )
-          if marker in build_text:
-            build_text = build_text.replace(marker, additions, 1)
-          elif "maven.scijava.org/content/repositories/public" not in build_text:
-            raise SystemExit("Could not locate allprojects.repositories in android/build.gradle")
+          if "maven.scijava.org/content/repositories/public" not in build_text:
+            allprojects_pos = build_text.find("allprojects {")
+            repositories_pos = build_text.find("repositories {", allprojects_pos)
+            if allprojects_pos < 0 or repositories_pos < 0:
+              raise SystemExit("Could not locate allprojects.repositories in android/build.gradle")
+            line_end = build_text.find("\n", repositories_pos)
+            if line_end < 0:
+              raise SystemExit("Malformed repositories block in android/build.gradle")
+            repositories = """        maven { url 'https://jitpack.io' }
+                  maven { url 'https://maven.scijava.org/content/repositories/public' }
+          """
+            build_text = build_text[:line_end + 1] + repositories + build_text[line_end + 1:]
           build.write_text(build_text)
           PY
           cat <<'EOF' > android/app/src/main/AndroidManifest.xml
