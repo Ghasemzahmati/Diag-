@@ -23,6 +23,16 @@ jobs:
           flutter config --no-analytics
           flutter create --org com.rasa.diag --project-name rasa_app --platforms android app_build
           cp lib/main.dart app_build/lib/main.dart
+          # Lock the package ID accepted for the CafeBazaar listing.
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle = Path("app_build/android/app/build.gradle")
+          source = gradle.read_text()
+          source = source.replace("applicationId \\\"com.rasa.diag.rasa_app\\\"", "applicationId \\\"com.rasa.diag.rasa_app\\\"")
+          if 'applicationId "com.rasa.diag.rasa_app"' not in source:
+            raise SystemExit("Unexpected generated applicationId; refusing to build with a different package ID")
+          gradle.write_text(source)
+          PY
           # Configure a dedicated release signing key (never use the debug key).
           python3 - <<'PY'
           from pathlib import Path
