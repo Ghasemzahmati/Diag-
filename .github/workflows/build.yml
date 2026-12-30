@@ -1,4 +1,5 @@
 name: Build Rasa Automotive Diagnostic APK
+# Trigger a fresh release-signing validation after configuring repository secrets
 on:
   push:
     branches: [ main, master, release/cafebazaar-prep ]
