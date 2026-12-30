@@ -30,19 +30,33 @@ jobs:
           source = gradle.read_text()
           if "keystorePropertiesFile" not in source:
             signing_block = (
-                "def keystoreProperties = new Properties()\n"
-                "def keystorePropertiesFile = rootProject.file('key.properties')\n"
-                "if (keystorePropertiesFile.exists()) {\n"
-                "    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n"
-                "}\n\n"
-                "android {\n"
-                "    signingConfigs {\n"
-                "        release {\n"
-                "            keyAlias keystoreProperties['keyAlias']\n"
-                "            keyPassword keystoreProperties['keyPassword']\n"
-                "            storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null\n"
-                "            storePassword keystoreProperties['storePassword']\n"
-                "        }\n"
+                "def keystoreProperties = new Properties()
+"
+                "def keystorePropertiesFile = rootProject.file('key.properties')
+"
+                "if (keystorePropertiesFile.exists()) {
+"
+                "    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+"
+                "}
+
+"
+                "android {
+"
+                "    signingConfigs {
+"
+                "        release {
+"
+                "            keyAlias keystoreProperties['keyAlias']
+"
+                "            keyPassword keystoreProperties['keyPassword']
+"
+                "            storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null
+"
+                "            storePassword keystoreProperties['storePassword']
+"
+                "        }
+"
                 "    }"
             )
             source = source.replace("android {", signing_block, 1)
@@ -72,7 +86,8 @@ jobs:
           if "https://jitpack.io" not in settings_text:
             settings_text = settings_text.replace(
                 "repositories {",
-                "repositories {\n        maven { url 'https://jitpack.io' }",
+                "repositories {
+        maven { url 'https://jitpack.io' }",
                 1
             )
           settings.write_text(settings_text)
@@ -81,11 +96,14 @@ jobs:
           # be available to Android project configurations via allprojects.
           build = Path("android/build.gradle")
           build_text = build.read_text()
-          marker = "allprojects {\n    repositories {"
+          marker = "allprojects {
+    repositories {"
           additions = (
               marker
-              + "\n        maven { url 'https://jitpack.io' }"
-              + "\n        maven { url 'https://maven.scijava.org/content/repositories/public' }"
+              + "
+        maven { url 'https://jitpack.io' }"
+              + "
+        maven { url 'https://maven.scijava.org/content/repositories/public' }"
           )
           if marker in build_text:
             build_text = build_text.replace(marker, additions, 1)
