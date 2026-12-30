@@ -22,6 +22,26 @@ jobs:
           flutter config --no-analytics
           flutter create --org com.rasa.diag --project-name rasa_app --platforms android app_build
           cp lib/main.dart app_build/lib/main.dart
+          # Configure a dedicated release signing key (never use the debug key).
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle = Path("app_build/android/app/build.gradle")
+          source = gradle.read_text()
+          if "keystorePropertiesFile" not in source:
+            source = source.replace(
+                "android {",
+                """def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file('key.properties')
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
+android {\n    signingConfigs {\n        release {\n            keyAlias keystoreProperties['keyAlias']\n            keyPassword keystoreProperties['keyPassword']\n            storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null\n            storePassword keystoreProperties['storePassword']\n        }\n    }""", 1)
+          source = source.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
+          if "signingConfig signingConfigs.release" not in source:
+            raise SystemExit("Could not configure release signing in generated Gradle file")
+          gradle.write_text(source)
+          PY
           # Bazaar requires targetSdkVersion 34 or higher.
           python3 - <<'PY'
           from pathlib import Path
@@ -82,6 +102,23 @@ jobs:
               <meta-data android:name="flutterEmbedding" android:value="2"/>
             </application>
           </manifest>
+          EOF
+      - name: Configure release signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "Missing Android release signing secrets." >&2
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app_build/android/app/rasa-diag-release.jks
+          cat > app_build/android/key.properties <<EOF
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=rasa_diag
+          storeFile=rasa-diag-release.jks
           EOF
       - name: Analyze and build
         env:
