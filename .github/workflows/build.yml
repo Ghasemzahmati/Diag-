@@ -29,15 +29,23 @@ jobs:
           gradle = Path("app_build/android/app/build.gradle")
           source = gradle.read_text()
           if "keystorePropertiesFile" not in source:
-            source = source.replace(
-                "android {",
-                """def keystoreProperties = new Properties()
-def keystorePropertiesFile = rootProject.file('key.properties')
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-}
-
-android {\n    signingConfigs {\n        release {\n            keyAlias keystoreProperties['keyAlias']\n            keyPassword keystoreProperties['keyPassword']\n            storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null\n            storePassword keystoreProperties['storePassword']\n        }\n    }""", 1)
+            signing_block = (
+                "def keystoreProperties = new Properties()\\n"
+                "def keystorePropertiesFile = rootProject.file('key.properties')\\n"
+                "if (keystorePropertiesFile.exists()) {\\n"
+                "    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\\n"
+                "}\\n\\n"
+                "android {\\n"
+                "    signingConfigs {\\n"
+                "        release {\\n"
+                "            keyAlias keystoreProperties['keyAlias']\\n"
+                "            keyPassword keystoreProperties['keyPassword']\\n"
+                "            storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null\\n"
+                "            storePassword keystoreProperties['storePassword']\\n"
+                "        }\\n"
+                "    }"
+            )
+            source = source.replace("android {", signing_block, 1)
           source = source.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
           if "signingConfig signingConfigs.release" not in source:
             raise SystemExit("Could not configure release signing in generated Gradle file")
