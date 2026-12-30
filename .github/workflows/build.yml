@@ -30,19 +30,19 @@ jobs:
           source = gradle.read_text()
           if "keystorePropertiesFile" not in source:
             signing_block = (
-                "def keystoreProperties = new Properties()\\n"
-                "def keystorePropertiesFile = rootProject.file('key.properties')\\n"
-                "if (keystorePropertiesFile.exists()) {\\n"
-                "    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\\n"
-                "}\\n\\n"
-                "android {\\n"
-                "    signingConfigs {\\n"
-                "        release {\\n"
-                "            keyAlias keystoreProperties['keyAlias']\\n"
-                "            keyPassword keystoreProperties['keyPassword']\\n"
-                "            storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null\\n"
-                "            storePassword keystoreProperties['storePassword']\\n"
-                "        }\\n"
+                "def keystoreProperties = new Properties()\n"
+                "def keystorePropertiesFile = rootProject.file('key.properties')\n"
+                "if (keystorePropertiesFile.exists()) {\n"
+                "    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n"
+                "}\n\n"
+                "android {\n"
+                "    signingConfigs {\n"
+                "        release {\n"
+                "            keyAlias keystoreProperties['keyAlias']\n"
+                "            keyPassword keystoreProperties['keyPassword']\n"
+                "            storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null\n"
+                "            storePassword keystoreProperties['storePassword']\n"
+                "        }\n"
                 "    }"
             )
             source = source.replace("android {", signing_block, 1)
