@@ -28,7 +28,6 @@ jobs:
           from pathlib import Path
           gradle = Path("app_build/android/app/build.gradle")
           source = gradle.read_text()
-          source = source.replace("applicationId \\\"com.rasa.diag.rasa_app\\\"", "applicationId \\\"com.rasa.diag.rasa_app\\\"")
           if 'applicationId "com.rasa.diag.rasa_app"' not in source:
             raise SystemExit("Unexpected generated applicationId; refusing to build with a different package ID")
           gradle.write_text(source)
