@@ -81,7 +81,7 @@ android {
             settings_text = settings_text.replace(
                 "repositories {",
                 """repositories {
-        maven { url 'https://jitpack.io' }""",
+                  maven { url 'https://jitpack.io' }""",
                 1
             )
           settings.write_text(settings_text)
@@ -91,13 +91,13 @@ android {
           build = Path("android/build.gradle")
           build_text = build.read_text()
           marker = """allprojects {
-    repositories {"""
+                  repositories {"""
           additions = (
               marker
               + """
-        maven { url 'https://jitpack.io' }"""
+                  maven { url 'https://jitpack.io' }"""
               + """
-        maven { url 'https://maven.scijava.org/content/repositories/public' }"""
+                  maven { url 'https://maven.scijava.org/content/repositories/public' }"""
           )
           if marker in build_text:
             build_text = build_text.replace(marker, additions, 1)
